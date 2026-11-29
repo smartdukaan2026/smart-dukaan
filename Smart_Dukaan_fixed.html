@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Dukaan</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #f4f6f8; color: #263238; }
+    header { background: #176b55; color: white; padding: 22px; text-align: center; }
+    main { max-width: 900px; margin: 25px auto; padding: 15px; }
+    .card { background: white; padding: 22px; margin-bottom: 18px; border-radius: 14px; box-shadow: 0 3px 12px #0000000c; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .stat { background: #e5f4ed; padding: 18px; border-radius: 12px; }
+    .stat h2 { color: #176b55; }
+    button, select, input { padding: 12px; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; }
+    button { background: #176b55; color: white; border: none; cursor: pointer; margin: 5px 3px; }
+    button:hover { background: #10513f; }
+    input, select { width: 100%; margin: 7px 0; }
+    #mic { font-size: 25px; border-radius: 50%; padding: 18px; }
+    #message { color: #176b55; font-weight: bold; min-height: 1.2em; }
+    li { padding: 8px; border-bottom: 1px solid #eee; }
+    @media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🏪 Smart Dukaan</h1>
+  <p>Your shop assistant, powered by voice</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Welcome, Shopkeeper!</h2>
+    <label for="language">Choose your language</label>
+    <select id="language">
+      <option value="en-IN">English</option>
+      <option value="te-IN">తెలుగు</option>
+      <option value="hi-IN">हिन्दी</option>
+    </select>
+
+    <h3>🎙️ Speak to your shop assistant</h3>
+    <button id="mic" type="button" onclick="startListening()">🎤</button>
+    <p id="message">Press the microphone and speak.</p>
+    <label for="command">Or type your command:</label>
+    <input id="command" placeholder="Example: Add 20 biscuit packets to stock">
+    <button type="button" onclick="understandCommand()">Understand command</button>
+  </section>
+
+  <section class="card">
+    <h2>Confirm your entry</h2>
+    <label for="action">What do you want to record?</label>
+    <select id="action">
+      <option value="sale">Daily Sale</option>
+      <option value="stock">Add Stock</option>
+      <option value="expense">Expense</option>
+    </select>
+    <label for="item">Product or description</label>
+    <input id="item" placeholder="Example: Rice">
+    <label for="quantity">Quantity</label>
+    <input id="quantity" type="number" min="0" step="any" placeholder="Example: 5">
+    <label for="amount">Amount in rupees (optional)</label>
+    <input id="amount" type="number" min="0" step="any" placeholder="Example: 250">
+    <button type="button" onclick="saveEntry()">Confirm and save</button>
+  </section>
+
+  <section class="card">
+    <h2>📊 Today's Dashboard</h2>
+    <div class="stats">
+      <div class="stat"><h3>Sales</h3><h2 id="sales">₹0</h2></div>
+      <div class="stat"><h3>Expenses</h3><h2 id="expenses">₹0</h2></div>
+      <div class="stat"><h3>Stock items</h3><h2 id="stock">0</h2></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Recent Activity</h2>
+    <ul id="history"><li>No entries yet. Start recording!</li></ul>
+    <button type="button" onclick="clearData()">Clear demo data</button>
+  </section>
+</main>
+
+<script>
+  let entries = [];
+  try {
+    const storedEntries = JSON.parse(localStorage.getItem("dukaanEntries") || "[]");
+    entries = Array.isArray(storedEntries) ? storedEntries : [];
+  } catch (error) {
+    entries = [];
+  }
+
+  function updateDashboard() {
+    const today = new Date().toDateString();
+    const todayEntries = entries.filter(entry => entry.date === today);
+
+    const sales = todayEntries
+      .filter(entry => entry.type === "sale")
+      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+
+    const expenses = todayEntries
+      .filter(entry => entry.type === "expense")
+      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+
+    const stockItems = entries
+      .filter(entry => entry.type === "stock")
+      .reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
+
+    document.getElementById("sales").textContent = "₹" + sales;
+    document.getElementById("expenses").textContent = "₹" + expenses;
+    document.getElementById("stock").textContent = stockItems;
+
+    const history = document.getElementById("history");
+    history.innerHTML = "";
+    [...todayEntries].reverse().forEach(entry => {
+      const li = document.createElement("li");
+      const typeLabel = entry.type === "sale" ? "SALE" : entry.type === "stock" ? "STOCK" : "EXPENSE";
+      li.textContent = typeLabel + " — " + entry.item +
+        " | Quantity: " + entry.quantity + " | ₹" + Number(entry.amount || 0);
+      history.appendChild(li);
+    });
+
+    if (todayEntries.length === 0) {
+      history.innerHTML = "<li>No entries yet. Start recording!</li>";
+    }
+  }
+
+  const numberWords = {
+    "ఒకటి": 1, "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4,
+    "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9,
+    "పది": 10, "ఇరవై": 20,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5,
+    "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "बीस": 20
+  };
+
+  const commandWords = [
+    "నేను", "అమ్మాను", "అమ్మింది", "అమ్మాడు", "అమ్మిన", "అమ్ము", "అమ్మండి",
+    "కిలోల", "కిలో", "కేజీలు", "కేజీ", "ప్యాకెట్లు", "ప్యాకెట్",
+    "చేర్చు", "జోడించు", "నిల్వ", "ఖర్చు", "చెల్లించాను", "ఇచ్చాను",
+    "ఒకటి", "ఒక", "రెండు", "మూడు", "నాలుగు", "ఐదు", "ఆరు", "ఏడు",
+    "ఎనిమిది", "తొమ్మిది", "పది", "ఇరవై",
+    "i", "sold", "sell", "add", "stock", "restock", "spent", "expense",
+    "paid", "of", "to", "the", "today", "kilos", "kilo", "kg", "kgs",
+    "packets", "packet", "in",
+    "मैंने", "बेचा", "बेची", "जोड़ो", "जोड़ें", "स्टॉक", "खर्च", "किया",
+    "किलो", "पैकेट", "आज"
+  ];
+
+  function understandCommand() {
+    const command = document.getElementById("command").value.trim();
+    const lower = command.toLowerCase();
+    const message = document.getElementById("message");
+
+    if (!command) {
+      message.textContent = "Please speak or type a command first.";
+      return;
+    }
+
+    let type = "sale";
+    if (/\b(add|restock|stock)\b/i.test(lower) ||
+        lower.includes("చేర్చు") || lower.includes("జోడించు") ||
+        lower.includes("నిల్వ") || lower.includes("जोड़ो") ||
+        lower.includes("जोड़ें") || lower.includes("स्टॉक")) {
+      type = "stock";
+    } else if (/\b(spent|expense|paid)\b/i.test(lower) ||
+               lower.includes("ఖర్చు") || lower.includes("చెల్లించాను") ||
+               lower.includes("खर्च")) {
+      type = "expense";
+    } else if (/\b(sold|sell|sale)\b/i.test(lower) ||
+               lower.includes("అమ్మ") || lower.includes("बेचा") ||
+               lower.includes("बेची")) {
+      type = "sale";
+    }
+
+    const numberMatch = lower.match(/\d+(?:\.\d+)?/);
+    let quantity = numberMatch ? Number(numberMatch[0]) : "";
+    let matchedNumberWord = "";
+
+    if (quantity === "") {
+      for (const [word, number] of Object.entries(numberWords)) {
+        if (lower.includes(word)) {
+          quantity = number;
+          matchedNumberWord = word;
+          break;
+        }
+      }
+    }
+
+    let item = command
+      .replace(/\d+(?:\.\d+)?/g, " ")
+      .replace(/[.,!?।]/g, " ")
+      .split(/\s+/)
+      .filter(word => {
+        const cleaned = word.trim();
+        return cleaned && !commandWords.includes(cleaned.toLowerCase());
+      })
+      .join(" ")
+      .trim();
+
+    // Keep a readable fallback if the command contains no product words.
+    if (!item) item = "";
+
+    document.getElementById("action").value = type;
+    document.getElementById("item").value = item;
+    document.getElementById("quantity").value = quantity;
+    message.textContent = "Please review the details below and correct them before saving.";
+  }
+
+  function startListening() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const message = document.getElementById("message");
+
+    if (!SpeechRecognition) {
+      message.textContent = "Voice recognition is unavailable in this browser. Please use the text box.";
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = document.getElementById("language").value;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    message.textContent = "Listening... Speak now.";
+
+    recognition.onresult = function(event) {
+      document.getElementById("command").value = event.results[0][0].transcript;
+      understandCommand();
+    };
+    recognition.onerror = function() {
+      message.textContent = "Could not understand. Please try again or type your command.";
+    };
+    recognition.onend = function() {
+      document.getElementById("mic").textContent = "🎤";
+    };
+
+    try {
+      recognition.start();
+    } catch (error) {
+      message.textContent = "Microphone could not start. Please try again or type your command.";
+    }
+  }
+
+  function saveEntry() {
+    const item = document.getElementById("item").value.trim();
+    const quantityText = document.getElementById("quantity").value.trim();
+    const quantity = Number(quantityText);
+    const amountText = document.getElementById("amount").value.trim();
+    const amount = amountText === "" ? 0 : Number(amountText);
+    const type = document.getElementById("action").value;
+
+    if (!item || !quantityText || !Number.isFinite(quantity) || quantity <= 0) {
+      alert("Please enter a product/description and a quantity greater than zero.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 0) {
+      alert("Please enter a valid amount.");
+      return;
+    }
+    if (type === "expense" && amount <= 0) {
+      alert("Please enter the expense amount.");
+      return;
+    }
+
+    if (!confirm("Save this " + type + " entry for " + item + "?")) return;
+
+    entries.push({
+      type: type,
+      item: item,
+      quantity: quantity,
+      amount: amount,
+      date: new Date().toDateString()
+    });
+
+    localStorage.setItem("dukaanEntries", JSON.stringify(entries));
+    document.getElementById("message").textContent = "Entry saved successfully!";
+    document.getElementById("command").value = "";
+    document.getElementById("item").value = "";
+    document.getElementById("quantity").value = "";
+    document.getElementById("amount").value = "";
+    updateDashboard();
+  }
+
+  function clearData() {
+    if (confirm("Are you sure you want to clear all demo entries?")) {
+      entries = [];
+      localStorage.removeItem("dukaanEntries");
+      updateDashboard();
+      document.getElementById("message").textContent = "Demo data cleared.";
+    }
+  }
+
+  updateDashboard();
+</script>
+</body>
+</html>
